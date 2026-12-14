@@ -8,11 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RebalanceHelpersTest {
     @Test
-    void flowersTorchesAndFenceBlocksAreExemptFromVillagerHostility() {
-        assertTrue(TheftPolicy.isExemptDecoration(true, false, false));
-        assertTrue(TheftPolicy.isExemptDecoration(false, true, false));
-        assertTrue(TheftPolicy.isExemptDecoration(false, false, true));
-        assertFalse(TheftPolicy.isExemptDecoration(false, false, false));
+    void flowersTorchesFencesFernsAndButtonsAreExemptFromVillagerHostility() {
+        assertTrue(TheftPolicy.isExemptDecoration(true, false, false, false, false));
+        assertTrue(TheftPolicy.isExemptDecoration(false, true, false, false, false));
+        assertTrue(TheftPolicy.isExemptDecoration(false, false, true, false, false));
+        assertTrue(TheftPolicy.isExemptDecoration(false, false, false, true, false));
+        assertTrue(TheftPolicy.isExemptDecoration(false, false, false, false, true));
+        assertFalse(TheftPolicy.isExemptDecoration(false, false, false, false, false));
     }
 
     @Test

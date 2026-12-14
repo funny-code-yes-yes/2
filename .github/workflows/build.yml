@@ -1,4 +1,4 @@
-name: Build HTHv0.2.9
+name: Build HTHv0.2.10
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: HTHv0.2.9
+          name: HTHv0.2.10
           path: build/libs/*.jar
           if-no-files-found: error
           retention-days: 30

@@ -7,8 +7,9 @@ final class TheftPolicy {
         return eligibleBlock && !playerPlaced && !creative;
     }
 
-    static boolean isExemptDecoration(boolean flower, boolean torch, boolean fence) {
-        return flower || torch || fence;
+    static boolean isExemptDecoration(boolean flower, boolean torch, boolean fence,
+                                     boolean fern, boolean button) {
+        return flower || torch || fence || fern || button;
     }
 
     static boolean isExemptVillageBlock(boolean fenceGate, boolean dirtPath, boolean sand) {

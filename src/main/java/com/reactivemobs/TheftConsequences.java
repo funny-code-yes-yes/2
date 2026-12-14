@@ -39,6 +39,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -275,7 +276,9 @@ public final class TheftConsequences {
                 || isFreeShareBlock(state) || isFreeTerrain(state)
                 || TheftPolicy.isExemptDecoration(state.is(BlockTags.FLOWERS),
                         state.getBlock() instanceof TorchBlock,
-                        state.getBlock() instanceof FenceBlock)) return false;
+                        state.getBlock() instanceof FenceBlock,
+                        state.is(Blocks.FERN) || state.is(Blocks.LARGE_FERN),
+                        state.getBlock() instanceof ButtonBlock)) return false;
         boolean villageStorage = VILLAGE_STORAGE_BLOCKS.contains(state.getBlock());
         boolean villageFixture = state.is(Blocks.BELL) || state.is(BlockTags.BEDS)
                 || VILLAGE_JOB_SITES.contains(state.getBlock())
