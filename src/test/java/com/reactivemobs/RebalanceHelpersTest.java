@@ -8,6 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RebalanceHelpersTest {
     @Test
+    void zombiesCrawlWhenEnteringOrUnderOneBlockGaps() {
+        assertTrue(ZombieCrawlPolicy.shouldCrawl(true, false));
+        assertTrue(ZombieCrawlPolicy.shouldCrawl(false, true));
+        assertFalse(ZombieCrawlPolicy.shouldCrawl(false, false));
+    }
+
+    @Test
     void flowersTorchesFencesFernsAndButtonsAreExemptFromVillagerHostility() {
         assertTrue(TheftPolicy.isExemptDecoration(true, false, false, false, false));
         assertTrue(TheftPolicy.isExemptDecoration(false, true, false, false, false));

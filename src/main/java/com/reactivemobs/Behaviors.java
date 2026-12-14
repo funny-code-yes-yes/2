@@ -112,6 +112,8 @@ public final class Behaviors {
     static final int   DIG_TARGET_MEMORY_TICKS = 1200;
     static final double MORALE_THREAT_RANGE = 32.0;
     static final float ENDERMAN_CROUCH_HEIGHT = 1.8f;
+    static final float ZOMBIE_CRAWL_HEIGHT = 0.6f;
+    private static final float ZOMBIE_STANDING_HEIGHT = 1.95f;
     private static final String EXTENDED_MELEE_COOLDOWN_TAG = "rm_extended_melee_next";
     static final int   SPIDER_WEB_COOLDOWN = 100;
     static final int   PLAYER_WEB_COOLDOWN = 100;
@@ -163,6 +165,7 @@ public final class Behaviors {
         PENDING_SHIELD_DISABLES.clear();
         SHIELD_TARGETS.clear();
         SHIELD_BLOCKED_HITS.clear();
+        CRAWLING_ZOMBIES.clear();
         SPIDER_WEB_CD.clear();
         PLAYER_WEB_CD.clear();
         GOLEM_RECOVERY.clear();
@@ -285,6 +288,7 @@ public final class Behaviors {
     private static final Map<UUID, GolemRecovery> GOLEM_RECOVERY = new HashMap<>();
     private static final Map<UUID, ReachCheck> REACH_CACHE = new HashMap<>();
     private static final Map<UUID, ResourceKey<Level>> CROUCHED_MOBS = new HashMap<>();
+    private static final Map<UUID, ResourceKey<Level>> CRAWLING_ZOMBIES = new HashMap<>();
     private static final ResourceLocation CROUCH_SPEED_ID = ResourceLocation.fromNamespaceAndPath("reactive_mobs", "crouch_slow");
 
     private static boolean isEnd(Level w) { return w.dimension() == Level.END; }
@@ -320,6 +324,13 @@ public final class Behaviors {
 
     @SubscribeEvent
     public static void onEndermanSize(EntityEvent.Size event) {
+        if (event.getEntity() instanceof Zombie
+                && event.getPose() == Pose.SWIMMING) {
+            EntityDimensions size = event.getNewSize();
+            event.setNewSize(EntityDimensions.scalable(size.width(), ZOMBIE_CRAWL_HEIGHT)
+                    .withEyeHeight(ZOMBIE_CRAWL_HEIGHT * 0.7f));
+            return;
+        }
         if (!(event.getEntity() instanceof EnderMan)
                 && !(event.getEntity() instanceof WitherSkeleton)) return;
         if (event.getPose() != Pose.CROUCHING) return;
@@ -751,6 +762,11 @@ public final class Behaviors {
     // =====================================================================
     // Per-level tick
     // =====================================================================
+    @SubscribeEvent
+    public static void onLevelTickPre(LevelTickEvent.Pre event) {
+        if (event.getLevel() instanceof ServerLevel level) updateZombieCrawling(level);
+    }
+
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
@@ -1697,6 +1713,84 @@ public final class Behaviors {
                 CROUCHED_MOBS.remove(uuid);
             }
         }
+    }
+
+    private static void updateZombieCrawling(ServerLevel level) {
+        Set<UUID> updated = new HashSet<>();
+        for (ServerPlayer player : level.players()) {
+            AABB area = player.getBoundingBox().inflate(MORALE_THREAT_RANGE);
+            for (Zombie zombie : level.getEntitiesOfClass(Zombie.class, area,
+                    candidate -> candidate.isAlive()
+                            && (candidate.getTarget() != null
+                            || CRAWLING_ZOMBIES.containsKey(candidate.getUUID())))) {
+                updateZombieCrawling(zombie);
+                updated.add(zombie.getUUID());
+            }
+        }
+        List<UUID> tracked = CRAWLING_ZOMBIES.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(level.dimension())
+                        && !updated.contains(entry.getKey()))
+                .map(Map.Entry::getKey).toList();
+        for (UUID uuid : tracked) {
+            if (level.getEntity(uuid) instanceof Zombie zombie && zombie.isAlive()) {
+                updateZombieCrawling(zombie);
+            } else {
+                CRAWLING_ZOMBIES.remove(uuid);
+            }
+        }
+    }
+
+    private static void updateZombieCrawling(Zombie zombie) {
+        UUID id = zombie.getUUID();
+        boolean alreadyCrawling = CRAWLING_ZOMBIES.containsKey(id);
+        if (!zombie.isAlive() || zombie.isBaby() || zombie.isPassenger()) {
+            if (alreadyCrawling) stopZombieCrawling(zombie);
+            return;
+        }
+        if (zombie.isInWaterOrBubble()) {
+            CRAWLING_ZOMBIES.remove(id);
+            return;
+        }
+
+        BlockPos feet = zombie.blockPosition();
+        boolean underGap = isOneBlockGap(zombie.level(), feet);
+        boolean gapAhead = false;
+        LivingEntity target = zombie.getTarget();
+        if (target != null) {
+            Direction direction = Direction.getNearest(
+                    target.getX() - zombie.getX(), 0, target.getZ() - zombie.getZ());
+            for (int distance = 1; distance <= 3 && !gapAhead; distance++) {
+                gapAhead = isOneBlockGap(zombie.level(), feet.relative(direction, distance));
+            }
+        }
+
+        if (ZombieCrawlPolicy.shouldCrawl(gapAhead, underGap)) {
+            CRAWLING_ZOMBIES.put(id, zombie.level().dimension());
+            if (zombie.getPose() != Pose.SWIMMING) {
+                zombie.setPose(Pose.SWIMMING);
+                zombie.getNavigation().recomputePath();
+            }
+        } else if (alreadyCrawling) {
+            stopZombieCrawling(zombie);
+        }
+    }
+
+    private static void stopZombieCrawling(Zombie zombie) {
+        CRAWLING_ZOMBIES.remove(zombie.getUUID());
+        if (zombie.getPose() == Pose.SWIMMING) {
+            zombie.setPose(Pose.STANDING);
+            zombie.getNavigation().recomputePath();
+        }
+    }
+
+    private static boolean isOneBlockGap(Level level, BlockPos feet) {
+        BlockPos ceiling = feet.above();
+        BlockPos floor = feet.below();
+        var ceilingShape = level.getBlockState(ceiling).getCollisionShape(level, ceiling);
+        return isCrouchClearanceBlock(level, feet)
+                && !ceilingShape.isEmpty()
+                && ceilingShape.min(Direction.Axis.Y) < ZOMBIE_STANDING_HEIGHT - 1.0
+                && !level.getBlockState(floor).getCollisionShape(level, floor).isEmpty();
     }
 
     private static void updateCrouchingMob(Mob mob) {
