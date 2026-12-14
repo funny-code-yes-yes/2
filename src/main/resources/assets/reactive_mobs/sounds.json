@@ -1,0 +1,12 @@
+{
+  "village_hostile": {
+    "category": "neutral",
+    "subtitle": "subtitles.event.raid.horn",
+    "sounds": [
+      {"name": "minecraft:event/raid/raidhorn_01", "volume": 0.64, "weight": 1},
+      {"name": "minecraft:event/raid/raidhorn_02", "volume": 0.64, "weight": 1},
+      {"name": "minecraft:event/raid/raidhorn_03", "volume": 0.64, "weight": 1},
+      {"name": "minecraft:event/raid/raidhorn_04", "volume": 0.64, "weight": 1}
+    ]
+  }
+}

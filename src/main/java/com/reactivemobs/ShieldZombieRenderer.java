@@ -1,0 +1,36 @@
+package com.reactivemobs;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.renderer.entity.AbstractZombieRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.monster.Zombie;
+
+/** Renders zombies and husks with {@link ShieldZombieModel} so a raised shield is posed like a player's. */
+public class ShieldZombieRenderer extends AbstractZombieRenderer<Zombie, ShieldZombieModel<Zombie>> {
+    private final ResourceLocation texture;
+    private final float modelScale;
+
+    public ShieldZombieRenderer(EntityRendererProvider.Context context, ModelLayerLocation layer,
+                                ModelLayerLocation innerArmor, ModelLayerLocation outerArmor,
+                                ResourceLocation texture, float modelScale) {
+        super(context,
+                new ShieldZombieModel<>(context.bakeLayer(layer)),
+                new ShieldZombieModel<>(context.bakeLayer(innerArmor)),
+                new ShieldZombieModel<>(context.bakeLayer(outerArmor)));
+        this.texture = texture;
+        this.modelScale = modelScale;
+    }
+
+    @Override
+    protected void scale(Zombie zombie, PoseStack poseStack, float partialTick) {
+        poseStack.scale(modelScale, modelScale, modelScale);
+        super.scale(zombie, poseStack, partialTick);
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(Zombie zombie) {
+        return texture;
+    }
+}

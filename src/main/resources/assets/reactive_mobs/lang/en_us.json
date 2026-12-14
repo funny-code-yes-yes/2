@@ -1,0 +1,16 @@
+{
+  "message.reactive_mobs.trade_refused": "Villagers haven't forgiven you yet, wait a few minutes",
+  "message.reactive_mobs.villager_warned": "Villagers don't tolerate griefing",
+  "message.reactive_mobs.villager_final_warning": "Villagers are losing patience, one more offense and you will be exiled",
+  "message.reactive_mobs.exiled_no_rest": "You may not rest now; you're being exiled.",
+  "message.reactive_mobs.trade_refused_vandals": "I won't trade with vandals.",
+  "message.reactive_mobs.villager_hostile_status": "Villagers are exiling you, leave or wait (%s)",
+  "bossbar.reactive_mobs.village_reputation.neutral": "%1$s: Neutral",
+  "bossbar.reactive_mobs.village_reputation.waning": "%1$s: Waning",
+  "bossbar.reactive_mobs.village_reputation.dissonant": "%1$s: Dissonant",
+  "bossbar.reactive_mobs.village_reputation.exiled": "%1$s: Exiled",
+  "bossbar.reactive_mobs.village_reputation.appreciated": "%1$s: Appreciated (%2$s)",
+  "bossbar.reactive_mobs.village_reputation.respected": "%1$s: Respected (%2$s)",
+  "bossbar.reactive_mobs.village_reputation.trusted": "%1$s: Trusted (%2$s)",
+  "bossbar.reactive_mobs.village_reputation.beloved": "%1$s: Beloved (%2$s)"
+}

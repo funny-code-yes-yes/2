@@ -1,0 +1,39 @@
+package com.reactivemobs;
+
+final class ShovelBuildPolicy {
+    static final double MAX_HORIZONTAL_DISTANCE_SQUARED = 64.0;
+    static final int MIN_HEIGHT_DIFFERENCE = 1;
+    static final int INITIAL_BLOCKS = 8;
+    static final int BUILD_INTERVAL_TICKS = 10;
+    static final int STAIR_STEP_TIMEOUT_TICKS = 60;
+
+    private ShovelBuildPolicy() {}
+
+    static boolean shouldContinueBuilding(boolean activeBuildStep, boolean pathUnreachable) {
+        return activeBuildStep || pathUnreachable;
+    }
+
+    static boolean hasReachedStep(double mobX, double mobY, double mobZ,
+                                  int stepX, int stepY, int stepZ) {
+        return mobY >= stepY + 0.9
+                && Math.abs(mobX - (stepX + 0.5)) <= 0.8
+                && Math.abs(mobZ - (stepZ + 0.5)) <= 0.8;
+    }
+
+    static boolean shouldYieldToMelee(boolean targetedPlayer, boolean inMeleeRange,
+                                      boolean lineOfSight) {
+        return targetedPlayer && inMeleeRange && lineOfSight;
+    }
+
+    static boolean shouldBuild(boolean hasShovel, boolean mobGriefing, int heightDifference,
+                               double horizontalDistanceSquared, int availableBlocks) {
+        return hasShovel && mobGriefing && heightDifference >= MIN_HEIGHT_DIFFERENCE
+                && horizontalDistanceSquared <= MAX_HORIZONTAL_DISTANCE_SQUARED
+                && availableBlocks > 0;
+    }
+
+    static int buildIntervalTicks(float shovelSpeed) {
+        if (!Float.isFinite(shovelSpeed) || shovelSpeed <= 0) return BUILD_INTERVAL_TICKS;
+        return Math.max(2, Math.round(BUILD_INTERVAL_TICKS * 6.0f / shovelSpeed));
+    }
+}
