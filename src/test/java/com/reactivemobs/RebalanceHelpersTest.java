@@ -308,6 +308,13 @@ class RebalanceHelpersTest {
     }
 
     @Test
+    void skeletonRetreatStartsCloseAndEndsAtTheBlazeRetreatDistance() {
+        assertEquals(7.0, SkeletonRetreatPolicy.START_DISTANCE);
+        assertFalse(SkeletonRetreatPolicy.shouldEndRetreat(8.99));
+        assertTrue(SkeletonRetreatPolicy.shouldEndRetreat(9.0));
+    }
+
+    @Test
     void villagerUsesVanillaRestScheduleAndSleepOnlyRegeneration() {
         assertFalse(VillagerSleepPolicy.isVanillaRestSchedule(10_999L));
         assertTrue(VillagerSleepPolicy.isVanillaRestSchedule(11_000L));

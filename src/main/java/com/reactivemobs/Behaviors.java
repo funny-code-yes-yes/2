@@ -779,6 +779,7 @@ public final class Behaviors {
         runExtendedMeleeAttacks(level, now);
         runZombieActions(level, now);
         runBlazeRetreat(level, now);
+        runSkeletonRetreat(level);
         updateZombieShieldTargets(level, now);
         SHIELD_BLOCKED_HITS.entrySet().removeIf(entry ->
                 entry.getValue().dimension().equals(level.dimension()) && entry.getValue().tick() < now);
@@ -2024,6 +2025,84 @@ public final class Behaviors {
                 blaze.setDeltaMovement(vx, vy, vz);
                 blaze.hasImpulse = true;
                 blaze.getLookControl().setLookAt(target, 30.0F, 30.0F);
+            }
+        }
+    }
+
+    private static void runSkeletonRetreat(ServerLevel level) {
+        for (ServerPlayer player : level.players()) {
+            if (!PlayerTargetPolicy.canBeTargeted(player.isCreative(), player.isSpectator())) continue;
+            for (AbstractSkeleton skeleton : level.getEntitiesOfClass(AbstractSkeleton.class,
+                    player.getBoundingBox().inflate(12.0),
+                    entity -> entity.isAlive() && entity.getTarget() == player)) {
+                CompoundTag data = skeleton.getPersistentData();
+                boolean retreating = data.getBoolean("rm_skeleton_retreating")
+                        && data.hasUUID("rm_skeleton_retreat_target")
+                        && data.getUUID("rm_skeleton_retreat_target").equals(player.getUUID());
+                double distance = Math.sqrt(skeleton.distanceToSqr(player));
+                boolean rangedWeapon = skeleton.getMainHandItem().getItem() instanceof BowItem
+                        || skeleton.getMainHandItem().getItem() instanceof CrossbowItem;
+                if (!rangedWeapon || FLEEING.containsKey(skeleton.getUUID())
+                        || SkeletonRetreatPolicy.shouldEndRetreat(distance)) {
+                    if (data.getBoolean("rm_skeleton_retreating")) {
+                        data.remove("rm_skeleton_retreating");
+                        data.remove("rm_skeleton_retreat_target");
+                        Vec3 residual = skeleton.getDeltaMovement();
+                        skeleton.setDeltaMovement(
+                                BlazeRetreatPolicy.dampEndedRetreatVelocity(residual.x),
+                                residual.y,
+                                BlazeRetreatPolicy.dampEndedRetreatVelocity(residual.z));
+                        skeleton.hasImpulse = true;
+                    }
+                    continue;
+                }
+                if (!retreating && distance >= SkeletonRetreatPolicy.START_DISTANCE) {
+                    data.remove("rm_skeleton_retreating");
+                    data.remove("rm_skeleton_retreat_target");
+                    continue;
+                }
+                data.putBoolean("rm_skeleton_retreating", true);
+                data.putUUID("rm_skeleton_retreat_target", player.getUUID());
+
+                double dx = skeleton.getX() - player.getX();
+                double dz = skeleton.getZ() - player.getZ();
+                double horizontalLength = Math.sqrt(dx * dx + dz * dz);
+                if (horizontalLength < 0.01) {
+                    double yaw = Math.toRadians(skeleton.getYRot());
+                    dx = -Math.sin(yaw);
+                    dz = Math.cos(yaw);
+                    horizontalLength = 1.0;
+                }
+                dx /= horizontalLength;
+                dz /= horizontalLength;
+
+                if (!level.noCollision(skeleton, skeleton.getBoundingBox().move(dx, 0.0, dz))) {
+                    double leftX = -dz;
+                    double leftZ = dx;
+                    double rightX = dz;
+                    double rightZ = -dx;
+                    if (level.noCollision(skeleton,
+                            skeleton.getBoundingBox().move(leftX, 0.0, leftZ))) {
+                        dx = leftX;
+                        dz = leftZ;
+                    } else if (level.noCollision(skeleton,
+                            skeleton.getBoundingBox().move(rightX, 0.0, rightZ))) {
+                        dx = rightX;
+                        dz = rightZ;
+                    }
+                }
+
+                Vec3 velocity = skeleton.getDeltaMovement();
+                double vx = velocity.x + dx * BlazeRetreatPolicy.acceleration(distance);
+                double vz = velocity.z + dz * BlazeRetreatPolicy.acceleration(distance);
+                double horizontalSpeed = Math.sqrt(vx * vx + vz * vz);
+                double speedLimit = BlazeRetreatPolicy.capHorizontalSpeed(horizontalSpeed);
+                if (horizontalSpeed > speedLimit && horizontalSpeed > 0.0001) {
+                    vx = vx / horizontalSpeed * speedLimit;
+                    vz = vz / horizontalSpeed * speedLimit;
+                }
+                skeleton.setDeltaMovement(vx, velocity.y, vz);
+                skeleton.hasImpulse = true;
             }
         }
     }
