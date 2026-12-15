@@ -33,8 +33,8 @@ public class ShieldZombieRenderer extends AbstractZombieRenderer<Zombie, ShieldZ
 
     @Override
     protected void setupRotations(Zombie zombie, PoseStack poseStack, float ageInTicks,
-                                  float rotationYaw, float partialTick) {
-        super.setupRotations(zombie, poseStack, ageInTicks, rotationYaw, partialTick);
+                                  float rotationYaw, float partialTick, float scale) {
+        super.setupRotations(zombie, poseStack, ageInTicks, rotationYaw, partialTick, scale);
         if (zombie.getPose() != Pose.SWIMMING) return;
 
         poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
