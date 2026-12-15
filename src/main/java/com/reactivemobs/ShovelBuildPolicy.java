@@ -6,6 +6,8 @@ final class ShovelBuildPolicy {
     static final int INITIAL_BLOCKS = 8;
     static final int BUILD_INTERVAL_TICKS = 10;
     static final int STAIR_STEP_TIMEOUT_TICKS = 60;
+    static final int STAIR_STEP_REPATH_TICKS = 10;
+    static final int STAIR_STEP_JUMP_COOLDOWN_TICKS = 10;
 
     private ShovelBuildPolicy() {}
 
@@ -18,6 +20,16 @@ final class ShovelBuildPolicy {
         return mobY >= stepY + 0.9
                 && Math.abs(mobX - (stepX + 0.5)) <= 0.8
                 && Math.abs(mobZ - (stepZ + 0.5)) <= 0.8;
+    }
+
+    static boolean shouldRepathStep(boolean navigationDone, boolean navigationStuck,
+                                    long now, long nextRepathTick) {
+        return (navigationDone || navigationStuck) && now >= nextRepathTick;
+    }
+
+    static boolean shouldJumpTowardStep(boolean onGround, boolean blockedOrStuck,
+                                        long now, long nextJumpTick) {
+        return onGround && blockedOrStuck && now >= nextJumpTick;
     }
 
     static boolean shouldYieldToMelee(boolean targetedPlayer, boolean inMeleeRange,

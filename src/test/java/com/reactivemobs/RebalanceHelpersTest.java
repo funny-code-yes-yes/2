@@ -153,6 +153,18 @@ class RebalanceHelpersTest {
     }
 
     @Test
+    void shovelZombiesKeepTheirCurrentStepWhenItMakesTheTargetReachable() {
+        assertTrue(ShovelBuildPolicy.shouldContinueBuilding(true, false));
+        assertFalse(ShovelBuildPolicy.shouldContinueBuilding(false, false));
+        assertTrue(ShovelBuildPolicy.shouldRepathStep(true, false, 20, 20));
+        assertFalse(ShovelBuildPolicy.shouldRepathStep(true, false, 19, 20));
+        assertTrue(ShovelBuildPolicy.shouldJumpTowardStep(true, true, 20, 20));
+        assertFalse(ShovelBuildPolicy.shouldJumpTowardStep(true, false, 20, 20));
+        assertEquals(10, ShovelBuildPolicy.STAIR_STEP_REPATH_TICKS);
+        assertEquals(10, ShovelBuildPolicy.STAIR_STEP_JUMP_COOLDOWN_TICKS);
+    }
+
+    @Test
     void shieldDisablingMatchesVanillaAxeHitDelayAndDuration() {
         assertFalse(ShieldPolicy.shouldDisable(true, true, true, 4));
         assertTrue(ShieldPolicy.shouldDisable(true, true, true, 5));

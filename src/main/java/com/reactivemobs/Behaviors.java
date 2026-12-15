@@ -1485,8 +1485,14 @@ public final class Behaviors {
                 boolean remembersPlayer = zombie.getTarget() == null && data.hasUUID("rm_dig_target")
                         && data.getUUID("rm_dig_target").equals(player.getUUID())
                         && now <= data.getLong("rm_dig_target_until");
+                boolean activeBuildStep = zombie.getMainHandItem().getItem() instanceof ShovelItem
+                        && data.contains("rm_shovel_stair_step")
+                        && data.hasUUID("rm_shovel_build_target")
+                        && data.getUUID("rm_shovel_build_target").equals(player.getUUID());
+                boolean pathUnreachable = cannotReachCached(zombie, player, now);
                 if (!targetedNow || FLEEING.containsKey(zombie.getUUID()) || !mobGriefing
-                        || !cannotReachCached(zombie, player, now)) {
+                        || !ShovelBuildPolicy.shouldContinueBuilding(activeBuildStep,
+                                pathUnreachable)) {
                     clearToolDigProgress(level, zombie);
                     clearShovelBuildState(zombie);
                     continue;
@@ -1505,23 +1511,6 @@ public final class Behaviors {
                 if (zombie.distanceToSqr(player) > maxRange * maxRange) {
                     clearToolDigProgress(level, zombie);
                     clearShovelBuildState(zombie);
-                    continue;
-                }
-                boolean activeBuildStep = shovel && data.contains("rm_shovel_stair_step");
-                if (!ShovelBuildPolicy.shouldContinueBuilding(activeBuildStep,
-                        cannotReachCached(zombie, player, now))) {
-                    boolean wasBuilding = shovel && (data.contains("rm_shovel_build_next")
-                            || data.contains("rm_shovel_stair_step"));
-                    clearToolDigProgress(level, zombie);
-                    data.remove("rm_shovel_build_next");
-                    data.remove("rm_shovel_stair_step");
-                    data.remove("rm_shovel_stair_created");
-                    if (wasBuilding) {
-                        zombie.getNavigation().stop();
-                        if (!zombie.isWithinMeleeAttackRange(player)) {
-                            zombie.getNavigation().moveTo(player, 1.0);
-                        }
-                    }
                     continue;
                 }
                 if (shovel) {
@@ -1543,9 +1532,11 @@ public final class Behaviors {
         }
         if (!data.hasUUID("rm_shovel_build_target")
                 || !data.getUUID("rm_shovel_build_target").equals(player.getUUID())) {
+            boolean hadWaypoint = data.contains("rm_shovel_stair_step");
             data.putUUID("rm_shovel_build_target", player.getUUID());
-            data.remove("rm_shovel_stair_step");
-            data.remove("rm_shovel_stair_created");
+            clearShovelStepState(data);
+            if (hadWaypoint) resumeShovelChase(zombie, player);
+            return;
         }
         double dx = player.getX() - zombie.getX();
         double dz = player.getZ() - zombie.getZ();
@@ -1558,9 +1549,25 @@ public final class Behaviors {
                 horizontalDistanceSquared, blocks)) {
             tryShovelStair(level, zombie, player, blocks, now, buildIntervalTicks);
         } else {
-            data.remove("rm_shovel_stair_step");
-            data.remove("rm_shovel_stair_created");
+            boolean hadWaypoint = data.contains("rm_shovel_stair_step");
+            data.remove("rm_shovel_build_next");
+            clearShovelStepState(data);
+            if (hadWaypoint) resumeShovelChase(zombie, player);
         }
+    }
+
+    private static void resumeShovelChase(Zombie zombie, Player player) {
+        zombie.getNavigation().stop();
+        if (player.isAlive() && !zombie.isWithinMeleeAttackRange(player)) {
+            zombie.getNavigation().moveTo(player, 1.0);
+        }
+    }
+
+    private static void clearShovelStepState(CompoundTag data) {
+        data.remove("rm_shovel_stair_step");
+        data.remove("rm_shovel_stair_created");
+        data.remove("rm_shovel_stair_repath_next");
+        data.remove("rm_shovel_stair_jump_next");
     }
 
     private static void clearShovelBuildState(Zombie zombie) {
@@ -1568,8 +1575,7 @@ public final class Behaviors {
         boolean wasBuilding = data.contains("rm_shovel_build_next")
                 || data.contains("rm_shovel_stair_step");
         data.remove("rm_shovel_build_next");
-        data.remove("rm_shovel_stair_step");
-        data.remove("rm_shovel_stair_created");
+        clearShovelStepState(data);
         if (!wasBuilding) return;
         zombie.getNavigation().stop();
         LivingEntity target = zombie.getTarget();
@@ -1630,8 +1636,7 @@ public final class Behaviors {
             BlockPos previousStep = BlockPos.of(data.getLong("rm_shovel_stair_step"));
             if (ShovelBuildPolicy.hasReachedStep(zombie.getX(), zombie.getY(), zombie.getZ(),
                     previousStep.getX(), previousStep.getY(), previousStep.getZ())) {
-                data.remove("rm_shovel_stair_step");
-                data.remove("rm_shovel_stair_created");
+                clearShovelStepState(data);
                 REACH_CACHE.remove(zombie.getUUID());
                 if (!cannotReachCached(zombie, player, now)) {
                     data.remove("rm_shovel_build_next");
@@ -1640,13 +1645,24 @@ public final class Behaviors {
             } else if (now - data.getLong("rm_shovel_stair_created")
                     < ShovelBuildPolicy.STAIR_STEP_TIMEOUT_TICKS) {
                 BlockPos destination = previousStep.above();
-                zombie.getNavigation().moveTo(destination.getX() + 0.5, destination.getY(),
-                        destination.getZ() + 0.5, 1.1);
-                if (zombie.onGround()) zombie.getJumpControl().jump();
+                boolean navigationStuck = zombie.getNavigation().isStuck()
+                        || zombie.horizontalCollision;
+                if (ShovelBuildPolicy.shouldRepathStep(zombie.getNavigation().isDone(),
+                        navigationStuck, now, data.getLong("rm_shovel_stair_repath_next"))) {
+                    zombie.getNavigation().moveTo(destination.getX() + 0.5, destination.getY(),
+                            destination.getZ() + 0.5, 1.0);
+                    data.putLong("rm_shovel_stair_repath_next",
+                            now + ShovelBuildPolicy.STAIR_STEP_REPATH_TICKS);
+                }
+                if (ShovelBuildPolicy.shouldJumpTowardStep(zombie.onGround(), navigationStuck,
+                        now, data.getLong("rm_shovel_stair_jump_next"))) {
+                    zombie.getJumpControl().jump();
+                    data.putLong("rm_shovel_stair_jump_next",
+                            now + ShovelBuildPolicy.STAIR_STEP_JUMP_COOLDOWN_TICKS);
+                }
                 return;
             } else {
-                data.remove("rm_shovel_stair_step");
-                data.remove("rm_shovel_stair_created");
+                clearShovelStepState(data);
             }
         }
         if (!zombie.onGround() || now < data.getLong("rm_shovel_build_next")) return;
@@ -1660,13 +1676,15 @@ public final class Behaviors {
         playDirtPlaceSound(level, step);
         data.putLong("rm_shovel_stair_step", step.asLong());
         data.putLong("rm_shovel_stair_created", now);
+        data.putLong("rm_shovel_stair_repath_next",
+                now + ShovelBuildPolicy.STAIR_STEP_REPATH_TICKS);
+        data.remove("rm_shovel_stair_jump_next");
         REACH_CACHE.remove(zombie.getUUID());
         data.putInt("rm_shovel_build_blocks", blocks - 1);
         data.putLong("rm_shovel_build_next", now + buildIntervalTicks);
         BlockPos destination = step.above();
         zombie.getNavigation().moveTo(destination.getX() + 0.5, destination.getY(),
-                destination.getZ() + 0.5, 1.1);
-        zombie.getJumpControl().jump();
+                destination.getZ() + 0.5, 1.0);
     }
 
     private static void runTargetJumps(ServerLevel level) {
