@@ -1,4 +1,4 @@
-# Harder Than Hardcore HTHv0.2.14 (Prototype)
+# Harder Than Hardcore HTHv0.2.15 (Prototype)
 
 NeoForge 1.21.1 · Java 21. The core feature set is in place; this release begins focused bug-fixing and refinement.
 
@@ -9,6 +9,9 @@ Build from this directory with `gradle test build`. The mod jar is written to `b
 The port carries the root project's mob scaling, retreat/reinforcement, digging and route-opening, spider web, animal retaliation/panic, golem, looting, theft, and drop behaviors. Nether-hostile piglins, piglin brutes, hoglins, blazes, ghasts, magma cubes, and wither skeletons dynamically scale to nearby player gear and difficulty in the Nether only. Piglins use gold armor only, with player-gear-based enchantment scaling; zombified piglins are left entirely vanilla. When a pickaxe-wielding zombie cannot reach a player, it mines nearby eligible blocks using vanilla break progress, including tool speed, hardness, correct-tool status, Efficiency, Haste/Conduit Power, Mining Fatigue, water/Aqua Affinity, and airborne penalties. Each block is within a 4.5-block reach. Shovel zombies build toward elevated players with a limited supply of eight dirt, placing sequential one-block steps ahead of themselves and climbing each step before placing the next. Shovel zombies do not mine; pickaxe zombies only mine and never build. Pickaxe zombies acquire hidden players through walls within the same 22-block range. Melee mobs can attack within 2.5 blocks of entity reach (half a block shorter than player reach); nearby mobs jump toward elevated targets or when blocked while pursuing them. Villagers refuse to trade for five minutes after a player steals or kills an iron golem. Zombies, creepers, and skeletons have a 1% chance of receiving one infinite beneficial effect; this scales to 3% when a nearby player wears full netherite armor. Spiders web players only within 4.5 blocks, and those webs remain until broken.
 
 Newly generated armor has a 20% chance to receive a mob-family trim; its material is selected from all nine standard trim materials, with a 5% chance of netherite. Skeletons use vanilla bows; the mod does not add crossbows.
+
+## 0.2.15 changes
+- The zombie renderer now applies the player's horizontal body rotation and downward/forward offset while crawling.
 
 ## 0.2.14 changes
 - Shovel zombies keep working toward an active stair step even after it creates a reachable path; waypoint recovery and jumps are throttled to avoid repeated movement resets.
