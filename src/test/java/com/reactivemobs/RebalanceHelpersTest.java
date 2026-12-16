@@ -8,10 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RebalanceHelpersTest {
     @Test
-    void zombiesCrawlWhenEnteringOrUnderOneBlockGaps() {
-        assertTrue(ZombieCrawlPolicy.shouldCrawl(true, false));
-        assertTrue(ZombieCrawlPolicy.shouldCrawl(false, true));
-        assertFalse(ZombieCrawlPolicy.shouldCrawl(false, false));
+    void zombiesUseCrawlDimensionsOnlyWhenStandingNavigationCannotReach() {
+        assertTrue(ZombieCrawlPolicy.shouldUseCrawlPath(false, true));
+        assertFalse(ZombieCrawlPolicy.shouldUseCrawlPath(true, true));
+        assertFalse(ZombieCrawlPolicy.shouldUseCrawlPath(false, false));
     }
 
     @Test
@@ -201,6 +201,9 @@ class RebalanceHelpersTest {
         assertFalse(CreeperPanicPolicy.shouldFlee(false, true, false));
         assertFalse(CreeperPanicPolicy.shouldFlee(false, false, true));
         assertTrue(CreeperPanicPolicy.shouldFlee(false, false, false));
+        assertTrue(CreeperPanicPolicy.shouldUseVillagerBrain(true, true));
+        assertFalse(CreeperPanicPolicy.shouldUseVillagerBrain(true, false));
+        assertFalse(CreeperPanicPolicy.shouldUseVillagerBrain(false, true));
     }
 
     @Test

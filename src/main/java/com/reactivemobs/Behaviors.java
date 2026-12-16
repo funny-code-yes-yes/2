@@ -630,15 +630,18 @@ public final class Behaviors {
         }
     }
 
-    // ---- Creepers about to blow make animals and villagers back off ----
-    private static void creeperPanic(ServerLevel level, ServerPlayer player, long now) {
-        for (Creeper creeper : level.getEntitiesOfClass(Creeper.class,
-                player.getBoundingBox().inflate(32), entity -> entity.isAlive() && entity.getSwellDir() > 0)) {
-            panicNearbyMobs(level, creeper, now);
-        }
-        for (PrimedTnt tnt : level.getEntitiesOfClass(PrimedTnt.class,
-                player.getBoundingBox().inflate(32), Entity::isAlive)) {
-            panicNearbyMobs(level, tnt, now);
+    // ---- Primed explosives make nearby mobs back off, regardless of player gamemode ----
+    private static void explosivePanic(ServerLevel level, long now) {
+        Set<UUID> handledExplosives = new HashSet<>();
+        for (ServerPlayer player : level.players()) {
+            AABB nearby = player.getBoundingBox().inflate(32);
+            for (Creeper creeper : level.getEntitiesOfClass(Creeper.class, nearby,
+                    entity -> entity.isAlive() && entity.getSwellDir() > 0)) {
+                if (handledExplosives.add(creeper.getUUID())) panicNearbyMobs(level, creeper, now);
+            }
+            for (PrimedTnt tnt : level.getEntitiesOfClass(PrimedTnt.class, nearby, Entity::isAlive)) {
+                if (handledExplosives.add(tnt.getUUID())) panicNearbyMobs(level, tnt, now);
+            }
         }
     }
 
@@ -646,18 +649,20 @@ public final class Behaviors {
         for (Mob mob : level.getEntitiesOfClass(Mob.class, explosive.getBoundingBox().inflate(12.0),
                 candidate -> candidate.isAlive() && candidate != explosive
                         && !isImmuneToPrimedCreeperPanic(candidate))) {
-            if (mob instanceof Villager) {
+            if (CreeperPanicPolicy.shouldUseVillagerBrain(
+                    mob instanceof Villager, explosive instanceof LivingEntity)
+                    && explosive instanceof LivingEntity living) {
                 startFlee(mob, now, 80, 1.5,
-                        explosive instanceof LivingEntity living ? living : null);
+                        living);
                 addFleeRegeneration(mob);
             } else if (mob instanceof PathfinderMob pathfinder) {
                 if (FLEEING.containsKey(mob.getUUID())) continue;
-                startFlee(pathfinder, now, 80, 1.5,
-                        explosive instanceof LivingEntity living ? living : null);
+                startFlee(pathfinder, now, 80, 1.5, explosive);
                 Flee flee = FLEEING.get(mob.getUUID());
                 if (flee != null) {
                     flee.explosivePanic = true;
                     flee.threat = explosive.getUUID();
+                    flee.from = explosive.position();
                     flee.until = now + 80;
                 }
             } else {
@@ -709,14 +714,12 @@ public final class Behaviors {
     // =====================================================================
     // Fleeing helpers
     // =====================================================================
-    static void startFlee(Mob mob, long now, int ticks, double speed, LivingEntity threat) {
-        if (mob instanceof Villager) {
+    static void startFlee(Mob mob, long now, int ticks, double speed, Entity threat) {
+        if (mob instanceof Villager && threat instanceof LivingEntity livingThreat) {
             // Villagers are brain-driven: feed their native panic memories.
-            if (threat != null) {
-                var b = mob.getBrain();
-                b.setMemoryWithExpiry(MemoryModuleType.HURT_BY_ENTITY, threat, (long) ticks);
-                b.setMemoryWithExpiry(MemoryModuleType.NEAREST_HOSTILE, threat, (long) ticks);
-            }
+            var b = mob.getBrain();
+            b.setMemoryWithExpiry(MemoryModuleType.HURT_BY_ENTITY, livingThreat, (long) ticks);
+            b.setMemoryWithExpiry(MemoryModuleType.NEAREST_HOSTILE, livingThreat, (long) ticks);
             return;
         }
         if (mob instanceof Piglin || mob instanceof Hoglin) {
@@ -793,11 +796,11 @@ public final class Behaviors {
         TheftConsequences.tick(level);
 
         if (now % PIGLIN_DETECTION_CHECK_TICKS == 0) {
+            explosivePanic(level, now);
             for (ServerPlayer player : level.players()) {
                 if (!PlayerTargetPolicy.canBeTargeted(player.isCreative(), player.isSpectator())) continue;
                 moraleCheck(level, player, now);
                 enforcePiglinDetectionRadius(level, player);
-                creeperPanic(level, player, now);
             }
         }
         if (now % 20 == 0) {
@@ -1741,6 +1744,7 @@ public final class Behaviors {
             for (Zombie zombie : level.getEntitiesOfClass(Zombie.class, area,
                     candidate -> candidate.isAlive()
                             && (candidate.getTarget() != null
+                            || isOneBlockGap(candidate.level(), candidate.blockPosition())
                             || CRAWLING_ZOMBIES.containsKey(candidate.getUUID())))) {
                 updateZombieCrawling(zombie);
                 updated.add(zombie.getUUID());
@@ -1761,7 +1765,8 @@ public final class Behaviors {
 
     private static void updateZombieCrawling(Zombie zombie) {
         UUID id = zombie.getUUID();
-        boolean alreadyCrawling = CRAWLING_ZOMBIES.containsKey(id);
+        boolean alreadyCrawling = CRAWLING_ZOMBIES.containsKey(id)
+                || zombie.getPose() == Pose.SWIMMING;
         if (!zombie.isAlive() || zombie.isBaby() || zombie.isPassenger()) {
             if (alreadyCrawling) stopZombieCrawling(zombie);
             return;
@@ -1771,26 +1776,60 @@ public final class Behaviors {
             return;
         }
 
+        if (zombie.level().getGameTime() % 5 != 0) return;
         BlockPos feet = zombie.blockPosition();
         boolean underGap = isOneBlockGap(zombie.level(), feet);
-        boolean gapAhead = false;
         LivingEntity target = zombie.getTarget();
-        if (target != null) {
-            Direction direction = Direction.getNearest(
-                    target.getX() - zombie.getX(), 0, target.getZ() - zombie.getZ());
-            for (int distance = 1; distance <= 3 && !gapAhead; distance++) {
-                gapAhead = isOneBlockGap(zombie.level(), feet.relative(direction, distance));
-            }
+        if (target == null || !target.isAlive()) {
+            if (underGap) setZombieCrawling(zombie);
+            else if (alreadyCrawling) stopZombieCrawling(zombie);
+            return;
         }
 
-        if (ZombieCrawlPolicy.shouldCrawl(gapAhead, underGap)) {
+        if (alreadyCrawling && underGap) {
             CRAWLING_ZOMBIES.put(id, zombie.level().dimension());
-            if (zombie.getPose() != Pose.SWIMMING) {
-                zombie.setPose(Pose.SWIMMING);
-                zombie.getNavigation().recomputePath();
+            if (zombie.getNavigation().isDone() || zombie.getNavigation().isStuck()) {
+                Path crawlPath = zombie.getNavigation().createPath(target, 0);
+                if (crawlPath != null && crawlPath.canReach()) {
+                    zombie.getNavigation().moveTo(crawlPath, 1.0);
+                }
             }
-        } else if (alreadyCrawling) {
+            return;
+        }
+
+        if (alreadyCrawling && !underGap && zombie.isWithinMeleeAttackRange(target)) {
             stopZombieCrawling(zombie);
+            return;
+        }
+        if (alreadyCrawling && !underGap && !zombie.getNavigation().isDone()
+                && !zombie.getNavigation().isStuck()) return;
+
+        if (alreadyCrawling) {
+            zombie.setPose(Pose.STANDING);
+            CRAWLING_ZOMBIES.remove(id);
+            REACH_CACHE.remove(id);
+        }
+        Path standingPath = zombie.getNavigation().createPath(target, 0);
+        boolean standingPathReachable = standingPath != null && standingPath.canReach();
+        if (standingPathReachable) {
+            if (alreadyCrawling) zombie.getNavigation().moveTo(standingPath, 1.0);
+            return;
+        }
+
+        setZombieCrawling(zombie);
+        Path crawlPath = zombie.getNavigation().createPath(target, 0);
+        boolean crawlPathReachable = crawlPath != null && crawlPath.canReach();
+        if (ZombieCrawlPolicy.shouldUseCrawlPath(standingPathReachable, crawlPathReachable)
+                && zombie.getNavigation().moveTo(crawlPath, 1.0)) return;
+
+        if (!underGap) stopZombieCrawling(zombie);
+    }
+
+    private static void setZombieCrawling(Zombie zombie) {
+        CRAWLING_ZOMBIES.put(zombie.getUUID(), zombie.level().dimension());
+        if (zombie.getPose() != Pose.SWIMMING) {
+            zombie.setPose(Pose.SWIMMING);
+            REACH_CACHE.remove(zombie.getUUID());
         }
     }
 
@@ -1798,6 +1837,7 @@ public final class Behaviors {
         CRAWLING_ZOMBIES.remove(zombie.getUUID());
         if (zombie.getPose() == Pose.SWIMMING) {
             zombie.setPose(Pose.STANDING);
+            REACH_CACHE.remove(zombie.getUUID());
             zombie.getNavigation().recomputePath();
         }
     }
@@ -1824,6 +1864,7 @@ public final class Behaviors {
                 gapAhead = isTwoBlockGap(mob.level(), feet.relative(direction, distance));
             }
         }
+
         boolean shouldCrouch = EndermanCrouchPolicy.shouldCrouch(gapAhead, underLowCeiling);
         if (shouldCrouch && mob.getPose() == Pose.STANDING) mob.setPose(Pose.CROUCHING);
         else if (!shouldCrouch && mob.getPose() == Pose.CROUCHING) mob.setPose(Pose.STANDING);
