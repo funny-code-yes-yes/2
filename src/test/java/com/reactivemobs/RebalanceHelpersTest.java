@@ -698,10 +698,13 @@ class RebalanceHelpersTest {
 
     @Test
     void version167GolemStandoffAndMeleeRegressions() {
-        assertTrue(ShovelBuildPolicy.shouldYieldToMelee(true, true, true));
-        assertFalse(ShovelBuildPolicy.shouldYieldToMelee(false, true, true));
-        assertFalse(ShovelBuildPolicy.shouldYieldToMelee(true, false, true));
-        assertFalse(ShovelBuildPolicy.shouldYieldToMelee(true, true, false));
+        assertTrue(ShovelBuildPolicy.shouldYieldToMelee(true, true, 9.0, true));
+        assertTrue(ShovelBuildPolicy.shouldYieldToMelee(true, false, 6.25, true));
+        assertFalse(ShovelBuildPolicy.shouldYieldToMelee(false, true, 1.0, true));
+        assertFalse(ShovelBuildPolicy.shouldYieldToMelee(true, false, 6.26, true));
+        assertFalse(ShovelBuildPolicy.shouldYieldToMelee(true, true, 1.0, false));
+        assertFalse(MobJumpPolicy.shouldJump(true, 1, false, 1.0, false, true));
+        assertTrue(MobJumpPolicy.shouldJump(true, 1, false, 1.0, false, false));
     }
 
     @Test

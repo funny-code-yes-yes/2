@@ -12,7 +12,15 @@ final class MobJumpPolicy {
 
     static boolean shouldJump(boolean onGround, int targetHeightDifference,
                               boolean blockedOrStuck, double distanceSquared, boolean boatNearby) {
-        return !boatNearby && onGround && (targetHeightDifference > 0 || blockedOrStuck)
+        return shouldJump(onGround, targetHeightDifference, blockedOrStuck,
+                distanceSquared, boatNearby, false);
+    }
+
+    static boolean shouldJump(boolean onGround, int targetHeightDifference,
+                              boolean blockedOrStuck, double distanceSquared,
+                              boolean boatNearby, boolean canAttackTarget) {
+        return !boatNearby && !canAttackTarget && onGround
+                && (targetHeightDifference > 0 || blockedOrStuck)
                 && distanceSquared <= MAX_JUMP_DISTANCE_SQUARED;
     }
 }

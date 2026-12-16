@@ -798,8 +798,8 @@ public final class Behaviors {
         if (now % PIGLIN_DETECTION_CHECK_TICKS == 0) {
             explosivePanic(level, now);
             for (ServerPlayer player : level.players()) {
+                if (player.isAlive() && !player.isSpectator()) moraleCheck(level, player, now);
                 if (!PlayerTargetPolicy.canBeTargeted(player.isCreative(), player.isSpectator())) continue;
-                moraleCheck(level, player, now);
                 enforcePiglinDetectionRadius(level, player);
             }
         }
@@ -1476,7 +1476,9 @@ public final class Behaviors {
                 CompoundTag data = zombie.getPersistentData();
                 boolean targetedNow = zombie.getTarget() == player;
                 if (ShovelBuildPolicy.shouldYieldToMelee(targetedNow,
-                        zombie.isWithinMeleeAttackRange(player), zombie.hasLineOfSight(player))) {
+                        zombie.isWithinMeleeAttackRange(player),
+                        player.getBoundingBox().distanceToSqr(zombie.getEyePosition()),
+                        zombie.hasLineOfSight(player))) {
                     clearToolDigProgress(level, zombie);
                     clearShovelBuildState(zombie);
                     continue;
@@ -1702,9 +1704,13 @@ public final class Behaviors {
                 double dz = player.getZ() - mob.getZ();
                 boolean boatNearby = !level.getEntitiesOfClass(Boat.class,
                         mob.getBoundingBox().inflate(1.25), Entity::isAlive).isEmpty();
+                boolean canAttackTarget = mob.hasLineOfSight(player)
+                        && (mob.isWithinMeleeAttackRange(player)
+                                || player.getBoundingBox().distanceToSqr(mob.getEyePosition())
+                                        <= MobReachPolicy.EXTENDED_ATTACK_REACH_SQUARED);
                 if (MobJumpPolicy.shouldJump(
                         mob.onGround(), heightDifference, blockedOrStuck, dx * dx + dz * dz,
-                        boatNearby)) {
+                        boatNearby, canAttackTarget)) {
                     mob.getJumpControl().jump();
                 }
             }

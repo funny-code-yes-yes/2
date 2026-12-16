@@ -32,9 +32,11 @@ final class ShovelBuildPolicy {
         return onGround && blockedOrStuck && now >= nextJumpTick;
     }
 
-    static boolean shouldYieldToMelee(boolean targetedPlayer, boolean inMeleeRange,
-                                      boolean lineOfSight) {
-        return targetedPlayer && inMeleeRange && lineOfSight;
+    static boolean shouldYieldToMelee(boolean targetedPlayer, boolean withinVanillaReach,
+                                      double hitboxDistanceSquared, boolean lineOfSight) {
+        return targetedPlayer && lineOfSight
+                && (withinVanillaReach
+                        || hitboxDistanceSquared <= MobReachPolicy.EXTENDED_ATTACK_REACH_SQUARED);
     }
 
     static boolean shouldBuild(boolean hasShovel, boolean mobGriefing, int heightDifference,
