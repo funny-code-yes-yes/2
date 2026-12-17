@@ -10,6 +10,9 @@ The port carries the root project's mob scaling, retreat/reinforcement, digging 
 
 Newly generated armor has a 20% chance to receive a mob-family trim; its material is selected from all nine standard trim materials, with a 5% chance of netherite. Skeletons use vanilla bows; the mod does not add crossbows.
 
+## 0.2.20 changes
+- Shovel zombies now walk and jump onto each dirt step they place, instead of being pulled away by their attack AI.
+
 ## 0.2.19 changes
 - Shovel zombies use one-step-at-a-time bridging and resume vanilla pursuit instead of navigating to custom step waypoints.
 
