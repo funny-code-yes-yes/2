@@ -1692,8 +1692,9 @@ public final class Behaviors {
         CompoundTag data = zombie.getPersistentData();
         if (data.contains("rm_shovel_stair_step")) {
             BlockPos previousStep = BlockPos.of(data.getLong("rm_shovel_stair_step"));
-            if (ShovelBuildPolicy.hasReachedStep(zombie.getX(), zombie.getY(), zombie.getZ(),
-                    previousStep.getX(), previousStep.getY(), previousStep.getZ())) {
+            boolean reachedStep = ShovelBuildPolicy.hasReachedStep(zombie.getX(), zombie.getY(),
+                    zombie.getZ(), previousStep.getX(), previousStep.getY(), previousStep.getZ());
+            if (!ShovelBuildPolicy.shouldHoldCurrentStep(true, reachedStep)) {
                 clearShovelStepState(data);
                 REACH_CACHE.remove(zombie.getUUID());
                 if (!cannotReachCached(zombie, player, now)) {
@@ -1702,13 +1703,11 @@ public final class Behaviors {
                 }
             } else if (now - data.getLong("rm_shovel_stair_created")
                     < ShovelBuildPolicy.STAIR_STEP_TIMEOUT_TICKS) {
-                BlockPos destination = previousStep.above();
                 boolean navigationStuck = zombie.getNavigation().isStuck()
                         || zombie.horizontalCollision;
                 if (ShovelBuildPolicy.shouldRepathStep(zombie.getNavigation().isDone(),
                         navigationStuck, now, data.getLong("rm_shovel_stair_repath_next"))) {
-                    zombie.getNavigation().moveTo(destination.getX() + 0.5, destination.getY(),
-                            destination.getZ() + 0.5, 1.0);
+                    zombie.getNavigation().moveTo(player, 1.0);
                     data.putLong("rm_shovel_stair_repath_next",
                             now + ShovelBuildPolicy.STAIR_STEP_REPATH_TICKS);
                 }
@@ -1740,9 +1739,7 @@ public final class Behaviors {
         REACH_CACHE.remove(zombie.getUUID());
         data.putInt("rm_shovel_build_blocks", blocks - 1);
         data.putLong("rm_shovel_build_next", now + buildIntervalTicks);
-        BlockPos destination = step.above();
-        zombie.getNavigation().moveTo(destination.getX() + 0.5, destination.getY(),
-                destination.getZ() + 0.5, 1.0);
+        zombie.getNavigation().moveTo(player, 1.0);
     }
 
     private static void runTargetJumps(ServerLevel level) {

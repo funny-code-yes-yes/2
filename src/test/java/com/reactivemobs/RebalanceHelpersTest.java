@@ -658,6 +658,9 @@ class RebalanceHelpersTest {
         assertFalse(ShovelBuildPolicy.shouldContinueBuilding(false, false));
         assertTrue(ShovelBuildPolicy.hasReachedStep(1.5, 5.0, 2.5, 1, 4, 2));
         assertFalse(ShovelBuildPolicy.hasReachedStep(3.5, 5.0, 2.5, 1, 4, 2));
+        assertTrue(ShovelBuildPolicy.shouldHoldCurrentStep(true, false));
+        assertFalse(ShovelBuildPolicy.shouldHoldCurrentStep(true, true));
+        assertFalse(ShovelBuildPolicy.shouldHoldCurrentStep(false, false));
         assertTrue(ShovelBuildPolicy.shouldBuild(true, true, 1, 9, 2));
         assertFalse(ShovelBuildPolicy.shouldBuild(true, true, 0, 9, 2));
         assertTrue(BlacksmithCombatPolicy.isEnforcerProfession(true, false, false, false, false, false, false, false, false));

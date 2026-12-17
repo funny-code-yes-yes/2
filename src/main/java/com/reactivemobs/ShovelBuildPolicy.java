@@ -27,6 +27,10 @@ final class ShovelBuildPolicy {
         return (navigationDone || navigationStuck) && now >= nextRepathTick;
     }
 
+    static boolean shouldHoldCurrentStep(boolean hasStep, boolean reachedStep) {
+        return hasStep && !reachedStep;
+    }
+
     static boolean shouldJumpTowardStep(boolean onGround, boolean blockedOrStuck,
                                         long now, long nextJumpTick) {
         return onGround && blockedOrStuck && now >= nextJumpTick;
