@@ -65,6 +65,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -73,6 +74,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -156,6 +159,7 @@ public final class Behaviors {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         FLEEING.clear();
+        HOSTILE_DOOR_GOALS.clear();
         SOUL_TERRAIN_SEEKS.clear();
         HOSTILE_CD.clear();
         ANGRY_COWS.clear();
@@ -221,6 +225,51 @@ public final class Behaviors {
     private record ReachCheck(ResourceKey<Level> dimension, long tick, boolean unreachable) {}
     private record DescentPlan(ResourceKey<Level> dimension, BlockPos edge, long computedAt) {}
 
+    private static final class HostileDoorOpeningGoal extends Goal {
+        private final Monster monster;
+        private long nextCheck;
+
+        private HostileDoorOpeningGoal(Monster monster) {
+            this.monster = monster;
+        }
+
+        @Override
+        public boolean canUse() {
+            LivingEntity target = monster.getTarget();
+            return monster.isAlive() && target != null && target.isAlive();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse();
+        }
+
+        @Override
+        public void tick() {
+            long now = monster.level().getGameTime();
+            if (now < nextCheck) return;
+            nextCheck = now + 5;
+
+            LivingEntity target = monster.getTarget();
+            if (target == null) return;
+            BlockHitResult hit = monster.level().clip(new ClipContext(
+                    monster.getEyePosition(), target.getEyePosition(),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, monster));
+            if (hit.getType() != HitResult.Type.BLOCK) return;
+
+            BlockPos pos = hit.getBlockPos();
+            BlockState state = monster.level().getBlockState(pos);
+            if (state.getBlock() instanceof DoorBlock door
+                    && state.is(BlockTags.WOODEN_DOORS) && !state.getValue(DoorBlock.OPEN)) {
+                door.setOpen(monster, monster.level(), state, pos, true);
+            } else if (state.getBlock() instanceof TrapDoorBlock
+                    && state.is(BlockTags.WOODEN_TRAPDOORS)
+                    && !state.getValue(TrapDoorBlock.OPEN)) {
+                monster.level().setBlock(pos, state.setValue(TrapDoorBlock.OPEN, true), 10);
+            }
+        }
+    }
+
     private static final class PickaxeWallTargetGoal extends Goal {
         private final Zombie zombie;
         private Player target;
@@ -275,6 +324,8 @@ public final class Behaviors {
     }
 
     private static final Map<UUID, Flee> FLEEING = new HashMap<>();
+    private static final Set<Monster> HOSTILE_DOOR_GOALS =
+            Collections.newSetFromMap(new WeakHashMap<>());
     private static final Map<UUID, TickCooldown> HOSTILE_CD = new HashMap<>();
     private static final Map<UUID, Angry> ANGRY_COWS = new HashMap<>();
     private static final Map<UUID, Angry> ANGRY_HORSES = new HashMap<>();
@@ -317,6 +368,10 @@ public final class Behaviors {
     @SubscribeEvent
     public static void onMobJoin(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || isEnd(level)) return;
+        if (event.getEntity() instanceof Monster monster && HOSTILE_DOOR_GOALS.add(monster)) {
+            monster.getNavigation().setCanOpenDoors(true);
+            monster.goalSelector.addGoal(0, new HostileDoorOpeningGoal(monster));
+        }
         if (event.getEntity() instanceof Zombie zombie && !zombie.isBaby()) {
             zombie.targetSelector.addGoal(3, new PickaxeWallTargetGoal(zombie));
         }
@@ -1477,7 +1532,6 @@ public final class Behaviors {
                 boolean targetedNow = zombie.getTarget() == player;
                 if (ShovelBuildPolicy.shouldYieldToMelee(targetedNow,
                         zombie.isWithinMeleeAttackRange(player),
-                        player.getBoundingBox().distanceToSqr(zombie.getEyePosition()),
                         zombie.hasLineOfSight(player))) {
                     clearToolDigProgress(level, zombie);
                     clearShovelBuildState(zombie);
@@ -1704,13 +1758,9 @@ public final class Behaviors {
                 double dz = player.getZ() - mob.getZ();
                 boolean boatNearby = !level.getEntitiesOfClass(Boat.class,
                         mob.getBoundingBox().inflate(1.25), Entity::isAlive).isEmpty();
-                boolean canAttackTarget = mob.hasLineOfSight(player)
-                        && (mob.isWithinMeleeAttackRange(player)
-                                || player.getBoundingBox().distanceToSqr(mob.getEyePosition())
-                                        <= MobReachPolicy.EXTENDED_ATTACK_REACH_SQUARED);
                 if (MobJumpPolicy.shouldJump(
                         mob.onGround(), heightDifference, blockedOrStuck, dx * dx + dz * dz,
-                        boatNearby, canAttackTarget)) {
+                        boatNearby)) {
                     mob.getJumpControl().jump();
                 }
             }

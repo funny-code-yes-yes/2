@@ -1,4 +1,4 @@
-# Harder Than Hardcore HTHv0.2.17 (Prototype)
+# Harder Than Hardcore HTHv0.2.18 (Prototype)
 
 NeoForge 1.21.1 · Java 21. The core feature set is in place; this release begins focused bug-fixing and refinement.
 
@@ -10,9 +10,12 @@ The port carries the root project's mob scaling, retreat/reinforcement, digging 
 
 Newly generated armor has a 20% chance to receive a mob-family trim; its material is selected from all nine standard trim materials, with a 5% chance of netherite. Skeletons use vanilla bows; the mod does not add crossbows.
 
+## 0.2.18 changes
+- Shovel zombies no longer stop bridging before vanilla melee range.
+- Common hostile mobs open wooden doors and trapdoors in their line of pursuit.
+
 ## 0.2.17 changes
 - Hostile-mob morale behavior now also evaluates non-spectator creative players.
-- Shovel zombies stop building and jumping when they can attack within the modded melee reach.
 
 ## 0.2.16 changes
 - Zombies now test navigation with crawl dimensions when their standing-height route cannot reach the target.
