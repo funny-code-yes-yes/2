@@ -373,6 +373,7 @@ public final class Behaviors {
         }
         if (event.getEntity() instanceof Zombie zombie && !zombie.isBaby()) {
             zombie.targetSelector.addGoal(3, new PickaxeWallTargetGoal(zombie));
+            zombie.goalSelector.addGoal(1, new ShovelPillarGoal(zombie));
         }
     }
 
@@ -833,7 +834,6 @@ public final class Behaviors {
         applyPendingShieldDisables(level, now);
         updateGolemPathRecovery(level, now);
         runTargetJumps(level);
-        runShovelZombieJumps(level, now);
         runExtendedMeleeAttacks(level, now);
         runZombieActions(level, now);
         runBlazeRetreat(level, now);
@@ -1528,12 +1528,6 @@ public final class Behaviors {
                 }
                 if (zombie.getTarget() instanceof Player otherTarget && otherTarget != player) continue;
 
-                if (zombie.getMainHandItem().getItem() instanceof ShovelItem) {
-                    clearToolDigProgress(level, zombie);
-                    clearLegacyShovelBuildState(zombie);
-                    continue;
-                }
-
                 CompoundTag data = zombie.getPersistentData();
                 boolean targetedNow = zombie.getTarget() == player;
                 if (targetedNow) {
@@ -1550,26 +1544,6 @@ public final class Behaviors {
                 }
                 tryToolDig(level, zombie, player, now);
             }
-        }
-    }
-
-    private static void clearLegacyShovelBuildState(Zombie zombie) {
-        CompoundTag data = zombie.getPersistentData();
-        boolean wasBuilding = data.contains("rm_shovel_build_next")
-                || data.contains("rm_shovel_stair_step");
-        data.remove("rm_shovel_build_next");
-        data.remove("rm_shovel_stair_step");
-        data.remove("rm_shovel_stair_created");
-        data.remove("rm_shovel_stair_repath_next");
-        data.remove("rm_shovel_stair_jump_next");
-        data.remove("rm_shovel_build_initialized");
-        data.remove("rm_shovel_build_blocks");
-        data.remove("rm_shovel_build_target");
-        if (!wasBuilding) return;
-        zombie.getNavigation().stop();
-        LivingEntity target = zombie.getTarget();
-        if (target != null && target.isAlive() && !zombie.isWithinMeleeAttackRange(target)) {
-            zombie.getNavigation().moveTo(target, 1.0);
         }
     }
 
@@ -1590,33 +1564,6 @@ public final class Behaviors {
                         boatNearby)) {
                     mob.getJumpControl().jump();
                 }
-            }
-        }
-    }
-
-    private static void runShovelZombieJumps(ServerLevel level, long now) {
-        for (ServerPlayer player : level.players()) {
-            if (!PlayerTargetPolicy.canBeTargeted(player.isCreative(), player.isSpectator())) continue;
-            AABB area = player.getBoundingBox().inflate(10.0);
-            for (Zombie zombie : level.getEntitiesOfClass(Zombie.class, area,
-                    candidate -> candidate.isAlive()
-                            && candidate.getMainHandItem().getItem() instanceof ShovelItem
-                            && candidate.getTarget() == player)) {
-                boolean targetAbove = player.getY() > zombie.getY() + 0.5;
-                boolean blockedOrStuck = zombie.horizontalCollision || zombie.getNavigation().isStuck();
-                CompoundTag data = zombie.getPersistentData();
-                long nextJumpAt = data.getLong("rm_shovel_jump_next");
-                if (!ShovelJumpPolicy.shouldJump(zombie.onGround(), targetAbove, blockedOrStuck,
-                        zombie.distanceToSqr(player), now, nextJumpAt)) continue;
-
-                if (targetAbove) {
-                    MobEffectInstance jump = zombie.getEffect(MobEffects.JUMP);
-                    if (jump == null || jump.getAmplifier() < 1 || jump.getDuration() < 10) {
-                        zombie.addEffect(new MobEffectInstance(MobEffects.JUMP, 30, 1, true, false, false));
-                    }
-                }
-                zombie.getJumpControl().jump();
-                data.putLong("rm_shovel_jump_next", now + ShovelJumpPolicy.JUMP_COOLDOWN_TICKS);
             }
         }
     }

@@ -130,14 +130,16 @@ class RebalanceHelpersTest {
     }
 
     @Test
-    void shovelZombiesJumpTowardElevatedOrBlockedTargetsWithoutBuilding() {
-        assertTrue(ShovelJumpPolicy.shouldJump(true, true, false, 64, 20, 20));
-        assertTrue(ShovelJumpPolicy.shouldJump(true, false, true, 64, 20, 20));
-        assertFalse(ShovelJumpPolicy.shouldJump(false, true, false, 64, 20, 20));
-        assertFalse(ShovelJumpPolicy.shouldJump(true, false, false, 64, 20, 20));
-        assertFalse(ShovelJumpPolicy.shouldJump(true, true, false, 101, 20, 20));
-        assertFalse(ShovelJumpPolicy.shouldJump(true, true, false, 64, 19, 20));
-        assertEquals(10, ShovelJumpPolicy.JUMP_COOLDOWN_TICKS);
+    void shovelPillarGoalOnlyBuildsTowardElevatedTargetsWithinItsBudget() {
+        assertTrue(ShovelPillarGoal.shouldBuild(true, true, 2, 64, 1));
+        assertFalse(ShovelPillarGoal.shouldBuild(false, true, 2, 4, 8));
+        assertFalse(ShovelPillarGoal.shouldBuild(true, false, 2, 4, 8));
+        assertFalse(ShovelPillarGoal.shouldBuild(true, true, 0, 4, 8));
+        assertFalse(ShovelPillarGoal.shouldBuild(true, true, 2, 64.01, 8));
+        assertFalse(ShovelPillarGoal.shouldBuild(true, true, 2, 4, 0));
+        assertTrue(ShovelPillarGoal.shouldJump(true, true, 20, 20));
+        assertFalse(ShovelPillarGoal.shouldJump(true, true, 19, 20));
+        assertFalse(ShovelPillarGoal.shouldJump(false, true, 20, 20));
     }
 
     @Test
