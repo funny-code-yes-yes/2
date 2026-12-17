@@ -58,7 +58,6 @@ import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import net.neoforged.neoforge.common.ToolActions;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -385,10 +384,12 @@ public final class TheftConsequences {
 
     @SubscribeEvent
     public static void onWoodStripped(BlockEvent.BlockToolModificationEvent event) {
-        if (event.isSimulated() || event.getToolAction() != ToolActions.AXE_STRIP
+        if (event.isSimulated()
                 || !(event.getLevel() instanceof ServerLevel level)
                 || !(event.getContext().getPlayer() instanceof ServerPlayer player)) return;
+        BlockState result = event.getFinalState();
         boolean villageProperty = event.getState().is(BlockTags.LOGS)
+                && result.is(BlockTags.LOGS) && !event.getState().equals(result)
                 && isVillagePropertyBlock(level, event.getPos(), event.getState());
         if (!villageProperty) return;
         boolean playerPlaced = isPlayerPlaced(level, event.getPos());
