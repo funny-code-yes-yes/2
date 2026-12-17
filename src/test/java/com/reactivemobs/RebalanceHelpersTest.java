@@ -130,38 +130,14 @@ class RebalanceHelpersTest {
     }
 
     @Test
-    void onlyShovelZombiesBuildLimitedPolesAndStairsForElevatedTargets() {
-        assertTrue(ShovelBuildPolicy.shouldBuild(true, true, 2, 64, 1));
-        assertFalse(ShovelBuildPolicy.shouldBuild(false, true, 2, 4, 8));
-        assertFalse(ShovelBuildPolicy.shouldBuild(true, false, 2, 4, 8));
-        assertTrue(ShovelBuildPolicy.shouldBuild(true, true, 1, 4, 8));
-        assertFalse(ShovelBuildPolicy.shouldBuild(true, true, 2, 64.01, 8));
-        assertFalse(ShovelBuildPolicy.shouldBuild(true, true, 2, 4, 0));
-        assertTrue(ShovelBuildPolicy.shouldBuild(true, true, 1, 1, 8));
-        assertTrue(ShovelBuildPolicy.hasReachedStep(1.5, 65.0, 1.5, 1, 64, 1));
-        assertFalse(ShovelBuildPolicy.hasReachedStep(1.5, 64.5, 1.5, 1, 64, 1));
-        assertEquals(8, ShovelBuildPolicy.INITIAL_BLOCKS);
-        assertEquals(10, ShovelBuildPolicy.BUILD_INTERVAL_TICKS);
-        assertEquals(30, ShovelBuildPolicy.buildIntervalTicks(2));
-        assertEquals(15, ShovelBuildPolicy.buildIntervalTicks(4));
-        assertEquals(10, ShovelBuildPolicy.buildIntervalTicks(6));
-        assertEquals(8, ShovelBuildPolicy.buildIntervalTicks(8));
-        assertEquals(7, ShovelBuildPolicy.buildIntervalTicks(9));
-        assertEquals(5, ShovelBuildPolicy.buildIntervalTicks(12));
-        assertEquals(10, ShovelBuildPolicy.buildIntervalTicks(0));
-        assertEquals(60, ShovelBuildPolicy.STAIR_STEP_TIMEOUT_TICKS);
-    }
-
-    @Test
-    void shovelZombiesKeepTheirCurrentStepWhenItMakesTheTargetReachable() {
-        assertTrue(ShovelBuildPolicy.shouldContinueBuilding(true, false));
-        assertFalse(ShovelBuildPolicy.shouldContinueBuilding(false, false));
-        assertTrue(ShovelBuildPolicy.shouldRepathStep(true, false, 20, 20));
-        assertFalse(ShovelBuildPolicy.shouldRepathStep(true, false, 19, 20));
-        assertTrue(ShovelBuildPolicy.shouldJumpTowardStep(true, true, 20, 20));
-        assertFalse(ShovelBuildPolicy.shouldJumpTowardStep(true, false, 20, 20));
-        assertEquals(10, ShovelBuildPolicy.STAIR_STEP_REPATH_TICKS);
-        assertEquals(10, ShovelBuildPolicy.STAIR_STEP_JUMP_COOLDOWN_TICKS);
+    void shovelZombiesJumpTowardElevatedOrBlockedTargetsWithoutBuilding() {
+        assertTrue(ShovelJumpPolicy.shouldJump(true, true, false, 64, 20, 20));
+        assertTrue(ShovelJumpPolicy.shouldJump(true, false, true, 64, 20, 20));
+        assertFalse(ShovelJumpPolicy.shouldJump(false, true, false, 64, 20, 20));
+        assertFalse(ShovelJumpPolicy.shouldJump(true, false, false, 64, 20, 20));
+        assertFalse(ShovelJumpPolicy.shouldJump(true, true, false, 101, 20, 20));
+        assertFalse(ShovelJumpPolicy.shouldJump(true, true, false, 64, 19, 20));
+        assertEquals(10, ShovelJumpPolicy.JUMP_COOLDOWN_TICKS);
     }
 
     @Test
@@ -653,16 +629,6 @@ class RebalanceHelpersTest {
 
     @Test
     void version164TerrainVillageProfessionAndPriceRegressions() {
-        assertTrue(ShovelBuildPolicy.shouldContinueBuilding(true, false));
-        assertTrue(ShovelBuildPolicy.shouldContinueBuilding(false, true));
-        assertFalse(ShovelBuildPolicy.shouldContinueBuilding(false, false));
-        assertTrue(ShovelBuildPolicy.hasReachedStep(1.5, 5.0, 2.5, 1, 4, 2));
-        assertFalse(ShovelBuildPolicy.hasReachedStep(3.5, 5.0, 2.5, 1, 4, 2));
-        assertTrue(ShovelBuildPolicy.shouldHoldCurrentStep(true, false));
-        assertFalse(ShovelBuildPolicy.shouldHoldCurrentStep(true, true));
-        assertFalse(ShovelBuildPolicy.shouldHoldCurrentStep(false, false));
-        assertTrue(ShovelBuildPolicy.shouldBuild(true, true, 1, 9, 2));
-        assertFalse(ShovelBuildPolicy.shouldBuild(true, true, 0, 9, 2));
         assertTrue(BlacksmithCombatPolicy.isEnforcerProfession(true, false, false, false, false, false, false, false, false));
         assertTrue(BlacksmithCombatPolicy.isEnforcerProfession(false, true, false, false, false, false, false, false, false));
         assertTrue(BlacksmithCombatPolicy.isEnforcerProfession(false, false, true, false, false, false, false, false, false));
@@ -700,11 +666,14 @@ class RebalanceHelpersTest {
     }
 
     @Test
-    void version167GolemStandoffAndMeleeRegressions() {
-        assertTrue(ShovelBuildPolicy.shouldYieldToMelee(true, true, true));
-        assertFalse(ShovelBuildPolicy.shouldYieldToMelee(true, false, true));
-        assertFalse(ShovelBuildPolicy.shouldYieldToMelee(false, true, true));
-        assertFalse(ShovelBuildPolicy.shouldYieldToMelee(true, true, false));
+    void placedBlocksInsideVillageStructuresAreTrackedForBreakExemption() {
+        assertTrue(TheftPolicy.shouldTrackPlayerPlacement(true, false));
+        assertTrue(TheftPolicy.shouldTrackPlayerPlacement(false, true));
+        assertFalse(TheftPolicy.shouldTrackPlayerPlacement(false, false));
+        assertTrue(TheftPolicy.shouldCountWoodStripping(true, false, true, false));
+        assertFalse(TheftPolicy.shouldCountWoodStripping(true, true, true, false));
+        assertFalse(TheftPolicy.shouldCountWoodStripping(true, false, false, false));
+        assertFalse(TheftPolicy.shouldCountWoodStripping(true, false, true, true));
     }
 
     @Test

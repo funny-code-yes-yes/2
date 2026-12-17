@@ -270,59 +270,6 @@ public final class Behaviors {
         }
     }
 
-    /** Holds a building zombie's movement so vanilla attack goals cannot walk it off its stairs. */
-    private static final class ShovelClimbGoal extends Goal {
-        private final Zombie zombie;
-
-        private ShovelClimbGoal(Zombie zombie) {
-            this.zombie = zombie;
-            setFlags(EnumSet.of(Flag.MOVE, Flag.JUMP, Flag.LOOK));
-        }
-
-        @Override
-        public boolean canUse() {
-            CompoundTag data = zombie.getPersistentData();
-            LivingEntity target = zombie.getTarget();
-            double range = ZombieDigPolicy.TOOL_TARGET_RANGE;
-            return (data.contains("rm_shovel_stair_step") || data.contains("rm_shovel_build_next"))
-                    && zombie.getMainHandItem().getItem() instanceof ShovelItem
-                    && target != null && target.isAlive()
-                    && zombie.distanceToSqr(target) <= range * range;
-        }
-
-        @Override
-        public boolean requiresUpdateEveryTick() {
-            return true;
-        }
-
-        @Override
-        public void start() {
-            zombie.getNavigation().stop();
-        }
-
-        @Override
-        public void tick() {
-            zombie.getNavigation().stop();
-            LivingEntity target = zombie.getTarget();
-            if (target != null) zombie.getLookControl().setLookAt(target, 30f, 30f);
-            CompoundTag data = zombie.getPersistentData();
-            boolean hasStep = data.contains("rm_shovel_stair_step");
-            BlockPos goal = hasStep ? BlockPos.of(data.getLong("rm_shovel_stair_step"))
-                    : zombie.blockPosition();
-            double x = goal.getX() + 0.5;
-            double z = goal.getZ() + 0.5;
-            double y = hasStep ? goal.getY() + 1.0 : zombie.getY();
-            // Between steps, settle in the middle of the block so the next one has room.
-            zombie.getMoveControl().setWantedPosition(x, y, z, 1.0);
-            double dx = x - zombie.getX();
-            double dz = z - zombie.getZ();
-            if (hasStep && zombie.onGround() && zombie.getY() < goal.getY() + 0.9
-                    && dx * dx + dz * dz < 2.5) {
-                zombie.getJumpControl().jump();
-            }
-        }
-    }
-
     private static final class PickaxeWallTargetGoal extends Goal {
         private final Zombie zombie;
         private Player target;
@@ -426,7 +373,6 @@ public final class Behaviors {
         }
         if (event.getEntity() instanceof Zombie zombie && !zombie.isBaby()) {
             zombie.targetSelector.addGoal(3, new PickaxeWallTargetGoal(zombie));
-            zombie.goalSelector.addGoal(1, new ShovelClimbGoal(zombie));
         }
     }
 
@@ -887,6 +833,7 @@ public final class Behaviors {
         applyPendingShieldDisables(level, now);
         updateGolemPathRecovery(level, now);
         runTargetJumps(level);
+        runShovelZombieJumps(level, now);
         runExtendedMeleeAttacks(level, now);
         runZombieActions(level, now);
         runBlazeRetreat(level, now);
@@ -1579,212 +1526,51 @@ public final class Behaviors {
                         lowerZombieShield(zombie);
                     }
                 }
-                // Another player's zombie: that player's pass owns its dig/build state.
                 if (zombie.getTarget() instanceof Player otherTarget && otherTarget != player) continue;
-                CompoundTag data = zombie.getPersistentData();
-                boolean targetedNow = zombie.getTarget() == player;
-                if (ShovelBuildPolicy.shouldYieldToMelee(targetedNow,
-                        zombie.isWithinMeleeAttackRange(player),
-                        zombie.hasLineOfSight(player))) {
+
+                if (zombie.getMainHandItem().getItem() instanceof ShovelItem) {
                     clearToolDigProgress(level, zombie);
-                    clearShovelBuildState(zombie);
+                    clearLegacyShovelBuildState(zombie);
                     continue;
                 }
+
+                CompoundTag data = zombie.getPersistentData();
+                boolean targetedNow = zombie.getTarget() == player;
                 if (targetedNow) {
                     data.putUUID("rm_dig_target", player.getUUID());
                     data.putLong("rm_dig_target_until", now + DIG_TARGET_MEMORY_TICKS);
                 }
-                boolean remembersPlayer = zombie.getTarget() == null && data.hasUUID("rm_dig_target")
-                        && data.getUUID("rm_dig_target").equals(player.getUUID())
-                        && now <= data.getLong("rm_dig_target_until");
-                boolean activeBuildStep = zombie.getMainHandItem().getItem() instanceof ShovelItem
-                        && data.contains("rm_shovel_stair_step")
-                        && data.hasUUID("rm_shovel_build_target")
-                        && data.getUUID("rm_shovel_build_target").equals(player.getUUID());
-                boolean pathUnreachable = cannotReachCached(zombie, player, now);
                 if (!targetedNow || FLEEING.containsKey(zombie.getUUID()) || !mobGriefing
-                        || !ShovelBuildPolicy.shouldContinueBuilding(activeBuildStep,
-                                pathUnreachable)) {
+                        || !(zombie.getMainHandItem().getItem() instanceof PickaxeItem)
+                        || !cannotReachCached(zombie, player, now)
+                        || zombie.distanceToSqr(player)
+                                > ZombieDigPolicy.TOOL_TARGET_RANGE * ZombieDigPolicy.TOOL_TARGET_RANGE) {
                     clearToolDigProgress(level, zombie);
-                    clearShovelBuildState(zombie);
                     continue;
                 }
-
-                ItemStack hand = zombie.getMainHandItem();
-                Item heldItem = hand.getItem();
-                boolean shovel = heldItem instanceof ShovelItem;
-                boolean pickaxe = heldItem instanceof PickaxeItem;
-                if (!shovel && !pickaxe) {
-                    clearToolDigProgress(level, zombie);
-                    clearShovelBuildState(zombie);
-                    continue;
-                }
-                double maxRange = ZombieDigPolicy.TOOL_TARGET_RANGE;
-                if (zombie.distanceToSqr(player) > maxRange * maxRange) {
-                    clearToolDigProgress(level, zombie);
-                    clearShovelBuildState(zombie);
-                    continue;
-                }
-                if (shovel) {
-                    clearToolDigProgress(level, zombie);
-                    tryShovelBuild(level, zombie, player, mobGriefing, now);
-                } else {
-                    tryToolDig(level, zombie, player, now);
-                }
+                tryToolDig(level, zombie, player, now);
             }
         }
     }
 
-    private static void tryShovelBuild(ServerLevel level, Zombie zombie, Player player,
-                                       boolean mobGriefing, long now) {
-        CompoundTag data = zombie.getPersistentData();
-        if (!data.getBoolean("rm_shovel_build_initialized")) {
-            data.putBoolean("rm_shovel_build_initialized", true);
-            data.putInt("rm_shovel_build_blocks", ShovelBuildPolicy.INITIAL_BLOCKS);
-        }
-        if (!data.hasUUID("rm_shovel_build_target")
-                || !data.getUUID("rm_shovel_build_target").equals(player.getUUID())) {
-            boolean hadWaypoint = data.contains("rm_shovel_stair_step");
-            data.putUUID("rm_shovel_build_target", player.getUUID());
-            clearShovelStepState(data);
-            if (hadWaypoint) resumeShovelChase(zombie, player);
-            return;
-        }
-        double dx = player.getX() - zombie.getX();
-        double dz = player.getZ() - zombie.getZ();
-        int heightDifference = player.blockPosition().getY() - zombie.blockPosition().getY();
-        int blocks = data.getInt("rm_shovel_build_blocks");
-        int buildIntervalTicks = ShovelBuildPolicy.buildIntervalTicks(
-                zombie.getMainHandItem().getDestroySpeed(Blocks.DIRT.defaultBlockState()));
-        double horizontalDistanceSquared = dx * dx + dz * dz;
-        if (ShovelBuildPolicy.shouldBuild(true, mobGriefing, heightDifference,
-                horizontalDistanceSquared, blocks)) {
-            tryShovelStair(level, zombie, player, blocks, now, buildIntervalTicks);
-        } else {
-            boolean hadWaypoint = data.contains("rm_shovel_stair_step");
-            data.remove("rm_shovel_build_next");
-            clearShovelStepState(data);
-            if (hadWaypoint) resumeShovelChase(zombie, player);
-        }
-    }
-
-    private static void resumeShovelChase(Zombie zombie, Player player) {
-        zombie.getNavigation().stop();
-        if (player.isAlive() && !zombie.isWithinMeleeAttackRange(player)) {
-            zombie.getNavigation().moveTo(player, 1.0);
-        }
-    }
-
-    private static void clearShovelStepState(CompoundTag data) {
-        data.remove("rm_shovel_stair_step");
-        data.remove("rm_shovel_stair_created");
-        data.remove("rm_shovel_stair_repath_next");
-        data.remove("rm_shovel_stair_jump_next");
-    }
-
-    private static void clearShovelBuildState(Zombie zombie) {
+    private static void clearLegacyShovelBuildState(Zombie zombie) {
         CompoundTag data = zombie.getPersistentData();
         boolean wasBuilding = data.contains("rm_shovel_build_next")
                 || data.contains("rm_shovel_stair_step");
         data.remove("rm_shovel_build_next");
-        clearShovelStepState(data);
+        data.remove("rm_shovel_stair_step");
+        data.remove("rm_shovel_stair_created");
+        data.remove("rm_shovel_stair_repath_next");
+        data.remove("rm_shovel_stair_jump_next");
+        data.remove("rm_shovel_build_initialized");
+        data.remove("rm_shovel_build_blocks");
+        data.remove("rm_shovel_build_target");
         if (!wasBuilding) return;
         zombie.getNavigation().stop();
         LivingEntity target = zombie.getTarget();
         if (target != null && target.isAlive() && !zombie.isWithinMeleeAttackRange(target)) {
             zombie.getNavigation().moveTo(target, 1.0);
         }
-    }
-
-    private static void playDirtPlaceSound(ServerLevel level, BlockPos pos) {
-        level.playSound(null, pos, Blocks.DIRT.defaultBlockState().getSoundType(level, pos, null).getPlaceSound(),
-                SoundSource.BLOCKS, 1.0f, 0.8f);
-    }
-
-    private static BlockPos findShovelStairPlacement(ServerLevel level, Zombie zombie,
-                                                     Player player, double dx, double dz) {
-        BlockPos origin = zombie.blockPosition();
-        if (dx * dx + dz * dz < 0.01) {
-            double yaw = Math.toRadians(zombie.getYRot());
-            dx = -Math.sin(yaw);
-            dz = Math.cos(yaw);
-        }
-        final double directionX = dx;
-        final double directionZ = dz;
-        List<BlockPos> candidates = new ArrayList<>();
-        for (int offsetX = -1; offsetX <= 1; offsetX++) {
-            for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
-                if (offsetX == 0 && offsetZ == 0) continue;
-                if (offsetX * directionX + offsetZ * directionZ <= 0.01) continue;
-                candidates.add(origin.offset(offsetX, 0, offsetZ));
-            }
-        }
-        candidates.sort(Comparator.comparingDouble(pos -> -(
-                (pos.getX() - origin.getX()) * directionX + (pos.getZ() - origin.getZ()) * directionZ)));
-        for (BlockPos step : candidates) {
-            BlockState stepState = level.getBlockState(step);
-            if (!stepState.canBeReplaced() || level.getBlockEntity(step) != null
-                    || player.getBoundingBox().intersects(new AABB(step))
-                    || zombie.getBoundingBox().intersects(new AABB(step))) continue;
-            boolean clear = true;
-            for (int dy = 1; dy <= Math.ceil(zombie.getBbHeight()); dy++) {
-                BlockPos clearance = step.above(dy);
-                BlockState clearanceState = level.getBlockState(clearance);
-                if ((!clearanceState.getCollisionShape(level, clearance).isEmpty()
-                        && !clearanceState.canBeReplaced())
-                        || level.getBlockEntity(clearance) != null) {
-                    clear = false;
-                    break;
-                }
-            }
-            if (clear) return step;
-        }
-        return null;
-    }
-
-    private static void tryShovelStair(ServerLevel level, Zombie zombie, Player player,
-                                       int blocks, long now, int buildIntervalTicks) {
-        CompoundTag data = zombie.getPersistentData();
-        if (data.contains("rm_shovel_stair_step")) {
-            BlockPos previousStep = BlockPos.of(data.getLong("rm_shovel_stair_step"));
-            boolean reachedStep = ShovelBuildPolicy.hasReachedStep(zombie.getX(), zombie.getY(),
-                    zombie.getZ(), previousStep.getX(), previousStep.getY(), previousStep.getZ());
-            if (!ShovelBuildPolicy.shouldHoldCurrentStep(true, reachedStep)) {
-                clearShovelStepState(data);
-                REACH_CACHE.remove(zombie.getUUID());
-                if (!cannotReachCached(zombie, player, now)) {
-                    data.remove("rm_shovel_build_next");
-                    return;
-                }
-            } else if (now - data.getLong("rm_shovel_stair_created")
-                    < ShovelBuildPolicy.STAIR_STEP_TIMEOUT_TICKS) {
-                return;
-            } else {
-                clearShovelStepState(data);
-            }
-        }
-        if (!zombie.onGround() || now < data.getLong("rm_shovel_build_next")) return;
-
-        double dx = player.getX() - zombie.getX();
-        double dz = player.getZ() - zombie.getZ();
-        BlockPos step = findShovelStairPlacement(level, zombie, player, dx, dz);
-        if (step == null) {
-            // Nothing buildable for two seconds: hand movement back to vanilla.
-            if (now - data.getLong("rm_shovel_build_next") > 40) data.remove("rm_shovel_build_next");
-            return;
-        }
-
-        if (!level.setBlock(step, Blocks.DIRT.defaultBlockState(), 3)) return;
-        playDirtPlaceSound(level, step);
-        data.putLong("rm_shovel_stair_step", step.asLong());
-        data.putLong("rm_shovel_stair_created", now);
-        data.putLong("rm_shovel_stair_repath_next",
-                now + ShovelBuildPolicy.STAIR_STEP_REPATH_TICKS);
-        data.remove("rm_shovel_stair_jump_next");
-        REACH_CACHE.remove(zombie.getUUID());
-        data.putInt("rm_shovel_build_blocks", blocks - 1);
-        data.putLong("rm_shovel_build_next", now + buildIntervalTicks);
-        zombie.getNavigation().stop();
     }
 
     private static void runTargetJumps(ServerLevel level) {
@@ -1804,6 +1590,33 @@ public final class Behaviors {
                         boatNearby)) {
                     mob.getJumpControl().jump();
                 }
+            }
+        }
+    }
+
+    private static void runShovelZombieJumps(ServerLevel level, long now) {
+        for (ServerPlayer player : level.players()) {
+            if (!PlayerTargetPolicy.canBeTargeted(player.isCreative(), player.isSpectator())) continue;
+            AABB area = player.getBoundingBox().inflate(10.0);
+            for (Zombie zombie : level.getEntitiesOfClass(Zombie.class, area,
+                    candidate -> candidate.isAlive()
+                            && candidate.getMainHandItem().getItem() instanceof ShovelItem
+                            && candidate.getTarget() == player)) {
+                boolean targetAbove = player.getY() > zombie.getY() + 0.5;
+                boolean blockedOrStuck = zombie.horizontalCollision || zombie.getNavigation().isStuck();
+                CompoundTag data = zombie.getPersistentData();
+                long nextJumpAt = data.getLong("rm_shovel_jump_next");
+                if (!ShovelJumpPolicy.shouldJump(zombie.onGround(), targetAbove, blockedOrStuck,
+                        zombie.distanceToSqr(player), now, nextJumpAt)) continue;
+
+                if (targetAbove) {
+                    MobEffectInstance jump = zombie.getEffect(MobEffects.JUMP);
+                    if (jump == null || jump.getAmplifier() < 1 || jump.getDuration() < 10) {
+                        zombie.addEffect(new MobEffectInstance(MobEffects.JUMP, 30, 1, true, false, false));
+                    }
+                }
+                zombie.getJumpControl().jump();
+                data.putLong("rm_shovel_jump_next", now + ShovelJumpPolicy.JUMP_COOLDOWN_TICKS);
             }
         }
     }

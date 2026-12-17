@@ -7,6 +7,15 @@ final class TheftPolicy {
         return eligibleBlock && !playerPlaced && !creative;
     }
 
+    static boolean shouldTrackPlayerPlacement(boolean villageStructure, boolean trackableBlock) {
+        return villageStructure || trackableBlock;
+    }
+
+    static boolean shouldCountWoodStripping(boolean stripAction, boolean playerPlaced,
+                                            boolean villageProperty, boolean creative) {
+        return stripAction && villageProperty && !playerPlaced && !creative;
+    }
+
     static boolean isExemptDecoration(boolean flower, boolean torch, boolean fence,
                                      boolean fern, boolean button) {
         return flower || torch || fence || fern || button;

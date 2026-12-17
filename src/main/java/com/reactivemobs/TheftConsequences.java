@@ -58,6 +58,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.common.ToolActions;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -339,8 +340,11 @@ public final class TheftConsequences {
                 }
             }
         }
+        boolean trackableBlock = shouldTrack(event.getPlacedBlock());
         if (isExemptVillageBlock(event.getPlacedBlock())) return;
-        if (!shouldTrack(event.getPlacedBlock())) return;
+        boolean villageStructure = !trackableBlock
+                && isVillageStructureBlock(level, event.getPos());
+        if (!TheftPolicy.shouldTrackPlayerPlacement(villageStructure, trackableBlock)) return;
         PlacementData data = data(level);
         data.positions.add(event.getPos().asLong());
         data.setDirty();
@@ -376,6 +380,21 @@ public final class TheftConsequences {
                 false, player.isCreative())) {
             recordOffense(level, player, event.getPos(),
                     isImmediateTheftBlock(event.getState()));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onWoodStripped(BlockEvent.BlockToolModificationEvent event) {
+        if (event.isSimulated() || event.getToolAction() != ToolActions.AXE_STRIP
+                || !(event.getLevel() instanceof ServerLevel level)
+                || !(event.getContext().getPlayer() instanceof ServerPlayer player)) return;
+        boolean villageProperty = event.getState().is(BlockTags.LOGS)
+                && isVillagePropertyBlock(level, event.getPos(), event.getState());
+        if (!villageProperty) return;
+        boolean playerPlaced = isPlayerPlaced(level, event.getPos());
+        if (TheftPolicy.shouldCountWoodStripping(true, playerPlaced, villageProperty,
+                player.isCreative() || player.isSpectator())) {
+            recordOffense(level, player, event.getPos(), false);
         }
     }
 
