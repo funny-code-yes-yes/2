@@ -131,15 +131,15 @@ class RebalanceHelpersTest {
 
     @Test
     void shovelPillarGoalOnlyBuildsTowardElevatedTargetsWithinItsBudget() {
-        assertTrue(ShovelPillarGoal.shouldBuild(true, true, 2, 64, 1));
-        assertFalse(ShovelPillarGoal.shouldBuild(false, true, 2, 4, 8));
-        assertFalse(ShovelPillarGoal.shouldBuild(true, false, 2, 4, 8));
-        assertFalse(ShovelPillarGoal.shouldBuild(true, true, 0, 4, 8));
-        assertFalse(ShovelPillarGoal.shouldBuild(true, true, 2, 64.01, 8));
-        assertFalse(ShovelPillarGoal.shouldBuild(true, true, 2, 4, 0));
-        assertTrue(ShovelPillarGoal.shouldJump(true, true, 20, 20));
-        assertFalse(ShovelPillarGoal.shouldJump(true, true, 19, 20));
-        assertFalse(ShovelPillarGoal.shouldJump(false, true, 20, 20));
+        assertTrue(ShovelPillarPolicy.shouldBuild(true, true, 2, 64, 1));
+        assertFalse(ShovelPillarPolicy.shouldBuild(false, true, 2, 4, 8));
+        assertFalse(ShovelPillarPolicy.shouldBuild(true, false, 2, 4, 8));
+        assertFalse(ShovelPillarPolicy.shouldBuild(true, true, 0, 4, 8));
+        assertFalse(ShovelPillarPolicy.shouldBuild(true, true, 2, 64.01, 8));
+        assertFalse(ShovelPillarPolicy.shouldBuild(true, true, 2, 4, 0));
+        assertTrue(ShovelPillarPolicy.shouldJump(true, true, 20, 20));
+        assertFalse(ShovelPillarPolicy.shouldJump(true, true, 19, 20));
+        assertFalse(ShovelPillarPolicy.shouldJump(false, true, 20, 20));
     }
 
     @Test

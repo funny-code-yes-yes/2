@@ -22,7 +22,6 @@ final class ShovelPillarGoal extends Goal {
     private static final int BUILD_INTERVAL_TICKS = 10;
     private static final int STEP_TIMEOUT_TICKS = 60;
     private static final int RETRY_TICKS = 10;
-    private static final double MAX_HORIZONTAL_DISTANCE_SQUARED = 64.0;
 
     private final Zombie zombie;
     private LivingEntity target;
@@ -142,17 +141,6 @@ final class ShovelPillarGoal extends Goal {
         }
     }
 
-    static boolean shouldBuild(boolean shovel, boolean mobGriefing, int heightDifference,
-                               double horizontalDistanceSquared, int blocksRemaining) {
-        return shovel && mobGriefing && heightDifference >= 1
-                && horizontalDistanceSquared <= MAX_HORIZONTAL_DISTANCE_SQUARED
-                && blocksRemaining > 0;
-    }
-
-    static boolean shouldJump(boolean onGround, boolean blockedOrStuck, long now, long nextJumpAt) {
-        return onGround && blockedOrStuck && now >= nextJumpAt;
-    }
-
     private boolean isEligibleTarget(LivingEntity candidate) {
         return zombie.isAlive() && !zombie.isBaby() && !zombie.isPassenger()
                 && !zombie.isInWaterOrBubble()
@@ -166,7 +154,7 @@ final class ShovelPillarGoal extends Goal {
     private boolean wantsToBuild(LivingEntity candidate) {
         double dx = candidate.getX() - zombie.getX();
         double dz = candidate.getZ() - zombie.getZ();
-        return shouldBuild(zombie.getMainHandItem().getItem() instanceof ShovelItem,
+        return ShovelPillarPolicy.shouldBuild(zombie.getMainHandItem().getItem() instanceof ShovelItem,
                 zombie.level().getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING),
                 candidate.blockPosition().getY() - zombie.blockPosition().getY(),
                 dx * dx + dz * dz, remainingBlocks());
@@ -196,7 +184,8 @@ final class ShovelPillarGoal extends Goal {
                     step.getZ() + 0.5, 1.0);
             nextRepathAt = now + RETRY_TICKS;
         }
-        if (shouldJump(zombie.onGround(), stuck || target.getY() > zombie.getY() + 0.5,
+        if (ShovelPillarPolicy.shouldJump(zombie.onGround(),
+                stuck || target.getY() > zombie.getY() + 0.5,
                 now, nextJumpAt)) {
             zombie.getJumpControl().jump();
             nextJumpAt = now + RETRY_TICKS;
