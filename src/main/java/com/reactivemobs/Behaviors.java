@@ -369,7 +369,6 @@ public final class Behaviors {
     public static void onMobJoin(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || isEnd(level)) return;
         if (event.getEntity() instanceof Monster monster && HOSTILE_DOOR_GOALS.add(monster)) {
-            monster.getNavigation().setCanOpenDoors(true);
             monster.goalSelector.addGoal(0, new HostileDoorOpeningGoal(monster));
         }
         if (event.getEntity() instanceof Zombie zombie && !zombie.isBaby()) {
